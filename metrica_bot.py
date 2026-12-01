@@ -237,6 +237,7 @@ def ler_registro_do_dia(sheets):
     agora = datetime.now(MANAUS)
     data_hoje = agora.strftime("%d/%m/%Y")
     nome_aba = agora.strftime("%m-%Y")
+    garantir_aba(sheets, nome_aba)   # no dia 1 a aba do mês ainda não existe: cria antes de ler
     r = sheets.spreadsheets().values().get(
         spreadsheetId=PLANILHA_ID, range=f"'{nome_aba}'!A:A"
     ).execute()
@@ -1693,6 +1694,28 @@ def main():
         carregar_topicos(sheets)
     except Exception as e:
         print(f"Erro ao carregar vínculos/tópicos: {e}")
+
+    # ── Registro ÚNICO (só vale em 01/12/2026): entradas que o bot recusou por erro da aba do mês ──
+    try:
+        _agora = datetime.now(MANAUS)
+        if _agora.strftime("%d/%m/%Y") == "01/12/2026":
+            _entradas = {"erick": "08:03", "helena": "09:01"}   # horários reais dos /iniciar recusados
+            _nome_aba = _agora.strftime("%m-%Y")
+            garantir_aba(sheets, _nome_aba)
+            _atual = ler_registro_do_dia(sheets)
+            _linha = get_ou_criar_linha(sheets, _nome_aba, _agora.strftime("%d/%m/%Y"))
+            for _uid, _c in EQUIPE.items():
+                _hora = _entradas.get(_c["nome"].lower())
+                if not _hora or (_atual.get(_uid) or {}).get("entrada"):
+                    continue                                   # já tem entrada: não mexe
+                _col = 1 + ORDEM_PLANILHA.index(_uid) * COLUNAS_POR_PESSOA
+                atualizar_celulas(sheets, _nome_aba, _linha, _col, [_hora])
+                enviar_telegram(GRUPO_EQUIPE, None,
+                               f"✅ *{_c['nome']}* iniciou às {_hora}\n"
+                               f"_(registro corrigido: o /iniciar não foi gravado por uma falha do bot)_")
+    except Exception as e:
+        print(f"Erro no registro das entradas de 01/12: {e}")
+
     try:
         resumo = restaurar_estado_do_dia(sheets)
         print("♻️ Estado do dia restaurado:", "; ".join(resumo) if resumo else "nada a restaurar")
